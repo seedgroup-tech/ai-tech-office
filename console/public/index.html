@@ -15,21 +15,89 @@
 <div class="wrap">
 <header>
   <div>
-    <div class="marque">SEED Group · direction technique</div>
-    <h1>Le bureau AI TECH OFFICE</h1>
-    <p>Les agents proposent. Le responsable humain décide et autorise. Chaque poste affiche le dernier statut enregistré, sans aucune activité simulée.</p>
+    <div class="marque">SEED Group · bureau de pilotage V2</div>
+    <h1>AI TECH OFFICE</h1>
+    <p>Finance, technologie, idées et projets au même endroit. Les agents proposent ; vous décidez. Tout ce qui s'affiche vient de la mémoire du bureau, rien n'est simulé.</p>
   </div>
   <div class="source-bloc">
     <div class="source" id="source" role="status" aria-live="polite"><i></i><span>Lecture de la mémoire…</span></div>
     <button type="button" id="b-actualiser">Actualiser</button>
   </div>
 </header>
-<nav class="vues" aria-label="Vues">
-  <a href="#bureau" id="v-bureau">Vue 1 · Bureau</a>
-  <a href="#pilotage" id="v-pilotage">Vue 2 · Pilotage <b id="nb-dec" hidden>0</b></a>
+<nav class="vues" aria-label="Espaces de la console">
+  <a href="#ensemble" id="v-ensemble">Vue d'ensemble <b id="nb-dec" hidden>0</b></a>
+  <a href="#finance" id="v-finance">Finance</a>
+  <a href="#technologie" id="v-technologie">Technologie</a>
+  <a href="#idees" id="v-idees">Mes idées &amp; projets</a>
+  <a href="#bureau" id="v-bureau">Agents IA</a>
+  <a href="#reporting" id="v-reporting">Reporting</a>
+  <a href="#historique" id="v-historique">Historique</a>
+  <a href="#alertes" id="v-alertes">Alertes <b id="nb-al" hidden>0</b></a>
+  <a href="#parametres" id="v-parametres">Paramètres</a>
 </nav>
 
-<div id="vue-bureau">
+<div id="vue-ensemble" class="vue">
+<section>
+  <div class="tete"><h2>Indicateurs</h2><p id="src-kpi"></p></div>
+  <div class="kpi" id="kpi"></div>
+</section>
+<section>
+  <div class="tete"><h2>Les 4 pôles du bureau</h2><p>Yano (CTO), AI CFO, AI STRATEGIST et AI ANALYST.</p></div>
+  <div class="grille" id="poles"></div>
+</section>
+<section>
+  <div class="tete"><h2>Dernier rapport</h2></div>
+  <div id="dernier-rapport"></div>
+</section>
+<section>
+  <div class="tete"><h2>Bureau de la direction</h2><p>Supervision humaine : rien n'est exécuté sans votre autorisation explicite.</p></div>
+  <div id="direction"></div>
+</section>
+<section>
+  <div class="tete"><h2>Événements récents</h2></div><div class="carte liste" id="recents"></div>
+</section>
+</div>
+
+<div id="vue-finance" class="vue" hidden>
+<section>
+  <div class="tete"><h2>Finance</h2><p id="fin-statut"></p></div>
+  <div class="avert">Lecture seule. AI CFO ne modifie jamais les fichiers financiers, ne paie rien et ne valide aucune écriture. La paie n'apparaît qu'en totaux.</div>
+</section>
+<section><div class="tete"><h2>Sources</h2></div><div class="grille" id="fin-sources"></div></section>
+<section><div class="tete"><h2>Derniers relevés</h2></div><div id="fin-releves"></div></section>
+<section><div class="tete"><h2>Anomalies</h2></div><div id="fin-anomalies"></div></section>
+</div>
+
+<div id="vue-technologie" class="vue" hidden>
+<section>
+  <div class="tete"><h2>Missions</h2><p>Statut et avancement.</p></div>
+  <div class="filtres" id="f-missions"></div>
+  <div class="tableau"><table class="stack"><thead><tr><th>Mission</th><th>Produit</th><th>Statut</th><th>Avancement</th><th>Agents</th><th>Lien</th></tr></thead><tbody id="t-missions"></tbody></table></div>
+  <div class="legende" id="leg-missions"></div>
+</section>
+</div>
+
+<div id="vue-idees" class="vue" hidden>
+<section>
+  <div class="tete"><h2>Déposer une idée</h2><p>Écrivez comme elle vient. AI STRATEGIST la classe, la relie à vos projets et vous recommande une suite. Vous décidez.</p></div>
+  <div class="carte">
+    <label for="idee-texte" class="meta">Votre idée, une proposition reçue, une opportunité…</label>
+    <textarea id="idee-texte" maxlength="2000" rows="4"></textarea>
+    <div class="actions"><button type="button" class="go" id="b-idee">Déposer l'idée</button><span class="meta" id="idee-msg" aria-live="polite"></span></div>
+  </div>
+</section>
+<section>
+  <div class="tete"><h2>Boîte de réception</h2><p id="idees-compte"></p></div>
+  <div id="idees"></div>
+</section>
+<section>
+  <div class="tete"><h2>Portefeuille de projets</h2><p id="pf-compte"></p></div>
+  <div class="filtres" id="f-domaines"></div>
+  <div id="portefeuille"></div>
+</section>
+</div>
+
+<div id="vue-bureau" class="vue" hidden>
 <section class="premiere">
   <div class="scene" id="scene">
     <canvas id="cv" aria-label="Plateau isométrique du bureau : touchez un poste pour ouvrir la fiche de l'agent"></canvas>
@@ -45,37 +113,44 @@
   <div class="tete"><h2>L'équipe</h2><p>Le AI CTO et les 9 sous-agents du registre.</p></div>
   <div class="grille" id="cartes-agents"></div>
 </section>
-</div>
-
-<div id="vue-pilotage" hidden>
-<section>
-  <div class="tete"><h2>Indicateurs</h2><p id="src-kpi"></p></div>
-  <div class="kpi" id="kpi"></div>
-</section>
-<section>
-  <div class="tete"><h2>Bureau de la direction</h2><p>Supervision humaine : rien n'est exécuté sans votre autorisation explicite.</p></div>
-  <div id="direction"></div>
-</section>
-<section>
-  <div class="tete"><h2>Missions</h2><p>Statut et avancement.</p></div>
-  <div class="filtres" id="f-missions"></div>
-  <div class="tableau"><table class="stack"><thead><tr><th>Mission</th><th>Produit</th><th>Statut</th><th>Avancement</th><th>Agents</th><th>Lien</th></tr></thead><tbody id="t-missions"></tbody></table></div>
-  <div class="legende" id="leg-missions"></div>
-</section>
 <section>
   <div class="tete"><h2>Agents et disponibilité</h2></div>
   <div class="tableau"><table class="stack"><thead><tr><th>Agent</th><th>Statut</th><th>Mission en cours</th><th>Blocage ou demande</th><th>Mis à jour</th></tr></thead><tbody id="t-agents"></tbody></table></div>
 </section>
-<section class="cols">
-  <div><div class="tete"><h2>Alertes</h2></div><div id="alertes"></div></div>
-  <div><div class="tete"><h2>Événements récents</h2></div><div class="carte liste" id="recents"></div></div>
+</div>
+
+<div id="vue-reporting" class="vue" hidden>
+<section>
+  <div class="tete"><h2>Reporting</h2><p>Rapports hebdomadaires (vendredi) et mensuels (dernier jour ouvré) d'AI ANALYST.</p></div>
+  <div id="rapports"></div>
 </section>
+</div>
+
+<div id="vue-historique" class="vue" hidden>
 <section>
   <div class="tete"><h2>Journal d'activité</h2><p>Filtré par agent si besoin.</p></div>
   <div class="filtres" id="f-journal"></div>
   <div class="carte liste" id="journal"></div>
 </section>
 </div>
+
+<div id="vue-alertes" class="vue" hidden>
+<section>
+  <div class="tete"><h2>Alertes</h2><p>Anomalies, blocages et échéances. Les alertes ouvertes d'abord.</p></div><div id="alertes"></div>
+  <h3 class="sous">Alertes closes</h3><div id="alertes-closes"></div>
+</section>
+</div>
+
+<div id="vue-parametres" class="vue" hidden>
+<section>
+  <div class="tete"><h2>Paramètres</h2><p>Lecture seule. Les changements se décident avec Yano.</p></div>
+  <h3 class="sous">Rythme des pôles</h3><div class="carte liste" id="par-poles"></div>
+  <h3 class="sous">Sources financières et autorisations</h3><div class="carte liste" id="par-sources"></div>
+  <h3 class="sous">Accès à la console</h3>
+  <div class="carte">Aujourd'hui, seule l'adresse du propriétaire peut entrer (connexion par code e-mail). Accès par rôle (Direction, Collaborateurs) : lot L6 de la V2.</div>
+</section>
+</div>
+
 <footer id="pied">Console du bureau AI TECH OFFICE · données lues directement dans la mémoire du bureau (dépôt ai-tech-office-memoire, sur GitHub), seule source de vérité. Vos décisions y sont enregistrées et signées (etat/decisions.json). Une décision enregistrée ici n'est transmise aux agents qu'au lancement de la mission. <span id="meta-maj"></span></footer>
 </div>
 <div class="voile" id="voile"></div>

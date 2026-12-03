@@ -35,7 +35,7 @@ const agentDef=id=>EQUIPE.find(a=>a.id===id);
 const nomAgent=id=>{const a=agentDef(id);return a?a.nom:s(id)};
 
 /* ---------- état (lu dans la mémoire du bureau par /api/etat) ---------- */
-let charge=false,lecture=null,etatSource="Lecture de la mémoire…",enErreur=false,ETAT={agents:{},missions:[],demandes:[],alertes:[],journal:[],decisions:[],meta:null};
+let charge=false,lecture=null,etatSource="Lecture de la mémoire…",enErreur=false,ETAT={agents:{},missions:[],demandes:[],alertes:[],journal:[],decisions:[],meta:null,poles:[],idees:[],portefeuille:[],finance:null,rapports:[]};
 const VERIF={valide:["Signée","var(--dispo)"],historique:["Historique, non signée","var(--gris)"],invalide:["Signature invalide : ne compte pas","var(--bloque)"]};
 const enAttente=d=>d.statut==="en_attente"||d.statut==="historique";
 const statutAgent=id=>{const a=Object.hasOwn(ETAT.agents,id)?ETAT.agents[id]:null;return a&&typeof a.statut==="string"&&Object.hasOwn(ST_A,a.statut)?a.statut:null};
@@ -305,7 +305,7 @@ function compte(arr,f){return arr.filter(f).length}
 function kpi(){
   const k=[];const m=ETAT.missions,dm=ETAT.demandes;const aOk=Object.keys(ETAT.agents).length>0;
   const val=(n,ok)=>ok?el("b",{text:String(n)}):el("b",{class:"nr",text:"Non renseigné"});
-  const L=[["Décisions à prendre",compte(dm,d=>d.statut==="en_attente"),charge],["Missions en attente d'approbation",compte(m,x=>x.statut==="attente_approbation"),charge],["Missions autorisées",compte(m,x=>x.statut==="autorisee"),charge],["Missions en cours",compte(m,x=>x.statut==="en_cours"),charge],["Missions terminées",compte(m,x=>x.statut==="terminee"),charge],["Missions bloquées",compte(m,x=>x.statut==="bloquee"),charge],["Agents disponibles",EQUIPE.filter(a=>statutAgent(a.id)==="disponible").length,aOk],["Agents en mission",EQUIPE.filter(a=>statutAgent(a.id)==="en_mission").length,aOk],["Agents en attente",EQUIPE.filter(a=>statutAgent(a.id)==="en_attente").length,aOk]];
+  const L=[["Idées sans décision",compte(ETAT.idees,x=>!x.decision),charge],["Décisions à prendre",compte(dm,d=>d.statut==="en_attente"),charge],["Missions en attente d'approbation",compte(m,x=>x.statut==="attente_approbation"),charge],["Missions autorisées",compte(m,x=>x.statut==="autorisee"),charge],["Missions en cours",compte(m,x=>x.statut==="en_cours"),charge],["Missions terminées",compte(m,x=>x.statut==="terminee"),charge],["Missions bloquées",compte(m,x=>x.statut==="bloquee"),charge],["Agents disponibles",EQUIPE.filter(a=>statutAgent(a.id)==="disponible").length,aOk],["Agents en mission",EQUIPE.filter(a=>statutAgent(a.id)==="en_mission").length,aOk],["Agents en attente",EQUIPE.filter(a=>statutAgent(a.id)==="en_attente").length,aOk]];
   $("kpi").replaceChildren(...L.map(([t,n,ok])=>el("div",{},val(n,ok),t)));
   const nd=compte(dm,d=>d.statut==="en_attente");const b=$("nb-dec");b.hidden=!nd;b.textContent=nd;
 }
@@ -373,13 +373,70 @@ function rendre(){
     el("td",{"data-l":"Agents",text:Array.isArray(m.agents)&&m.agents.length?m.agents.map(nomAgent).join(", "):"—"}),el("td",{"data-l":"Lien"},lienExt(m.lien,"GitHub")||"—"))),"");
   if(!ms.length)$("t-missions").replaceChildren(el("tr",{},el("td",{colspan:"6",class:"meta",text:charge?"Aucune mission pour ce filtre.":"Données non connectées."})));
   $("t-agents").replaceChildren(...EQUIPE.map(a=>{const d=ETAT.agents[a.id]||{};const st=statutAgent(a.id);return el("tr",{},el("td",{"data-l":"Agent"},el("b",{text:a.nom}),el("div",{class:"meta",text:a.role})),el("td",{"data-l":"Statut"},st?pastille(ST_A,st):NR()),el("td",{"data-l":"Mission en cours",text:s(d.mission_en_cours)||"—"}),el("td",{"data-l":"Blocage"},d.blocage?el("span",{style:"color:var(--bloque)",text:s(d.blocage)}):"—"),el("td",{"data-l":"Mis à jour",text:d.maj?dateFr(d.maj):"—"}))}));
-  remplir($("alertes"),alertesOuvertes().map(carteAlerte),charge?"Aucune alerte ouverte.":"Données non connectées.");
+  const ao=alertesOuvertes();remplir($("alertes"),ao.map(carteAlerte),charge?"Aucune alerte ouverte.":"Données non connectées.");
+  remplir($("alertes-closes"),ETAT.alertes.filter(a=>a.statut==="close").slice().reverse().map(carteAlerte),charge?"Aucune alerte close.":"Données non connectées.");
+  {const b=$("nb-al");b.hidden=!ao.length;b.textContent=ao.length}
+  rendreV2();
   const j=ETAT.journal;
   remplir($("recents"),j.slice(0,6).map(x=>el("div",{class:"l"},s(x.texte),el("small",{text:[dateFr(x.date),x.agent?nomAgent(x.agent):"",x.mission||""].filter(Boolean).join(" · ")}))),charge?"Aucun événement.":"Données non connectées.");
   const jf=j.filter(x=>fJ==="tous"||x.agent===fJ);
   remplir($("journal"),jf.slice(0,60).map(x=>el("div",{class:"l"},s(x.texte),el("small",{text:[dateFr(x.date),x.agent?nomAgent(x.agent):"",x.mission||""].filter(Boolean).join(" · ")}))),charge?"Rien pour ce filtre.":"Données non connectées.");
   if(ouvert==="direction")ouvrirDirection();else if(ouvert&&ouvert.startsWith("zone:"))ouvrirZone(ouvert.slice(5));else if(ouvert)ouvrirAgent(ouvert);
 }
+/* ---------- V2 (M-020) : pôles, finance, idées, portefeuille, rapports ---------- */
+const ST_POLE={actif:["Actif","var(--dispo)"],en_preparation:["En préparation","var(--attente)"],en_pause:["En pause","var(--indispo)"],bloque:["Bloqué","var(--bloque)"]};
+const RECO={lancer:["Lancer","var(--dispo)"],fusionner:["Fusionner","#0E7490"],reporter:["Reporter","var(--attente)"],abandonner:["Abandonner","var(--bloque)"],a_etudier:["À étudier","var(--examen)"]};
+const ST_PF={actif:"Actifs",a_qualifier:"À qualifier",en_pause:"En pause",sans_suivi:"Sans suivi",termine:"Terminés",abandonne:"Abandonnés"};
+let fD="tous";
+function cartePole(p){return el("article",{class:"carte pole"},el("h3",{},el("span",{text:s(p.nom)}),p.statut?pastille(ST_POLE,p.statut):NR()),el("div",{class:"meta",text:s(p.role)}),
+  p.fonctionnement?el("div",{class:"fonct",text:s(p.fonctionnement)}):null,el("div",{class:"meta",text:p.dernier_passage?"Dernier passage : "+dateFr(p.dernier_passage):"Aucun passage enregistré"}),p.blocage?el("div",{class:"bloc",text:s(p.blocage)}):null)}
+function carteRapport(r){return el("article",{class:"carte"},el("span",{class:"statut",style:"color:var(--mission)",text:r.type==="mensuel"?"Mensuel":"Hebdomadaire"}),el("h3",{text:s(r.periode)||s(r.id)}),r.resume?el("div",{class:"texte",text:s(r.resume)}):null,el("div",{class:"meta",text:dateFr(r.date)}),lienExt(r.lien,"Ouvrir le rapport"))}
+function carteIdee(x){const r=RECO[x.recommandation];const d=x.decision&&typeof x.decision==="object"?x.decision:null;
+  return el("article",{class:"carte idee"},el("div",{class:"badges"},el("span",{class:"statut",style:"color:var(--gris)",text:s(x.id)}),r?el("span",{class:"statut reco",style:"color:"+r[1],text:"Recommandation : "+r[0]}):el("span",{class:"statut",style:"color:var(--gris)",text:"En attente d'analyse (revue du lundi)"}),d?el("span",{class:"statut",style:"color:var(--fort)",text:"Votre décision : "+s(d.choix)}):null),
+    el("div",{class:"texte",text:s(x.texte)}),el("div",{class:"meta",text:[dateFr(x.date),s(x.domaine),x.canal==="console"?"déposée dans la console":x.canal==="conversation"?"déposée en conversation":""].filter(Boolean).join(" · ")}),
+    x.analyse?el("div",{class:"texte",text:s(x.analyse)}):null)}
+function rendreV2(){
+  const nc=t=>charge?t:"Données non connectées.";
+  remplir($("poles"),ETAT.poles.map(cartePole),nc("Aucun pôle enregistré."));
+  const rap=ETAT.rapports.slice().sort((a,b)=>s(b.date).localeCompare(s(a.date)));
+  remplir($("dernier-rapport"),rap.slice(0,1).map(carteRapport),nc("Aucun rapport pour l'instant. Le premier rapport hebdomadaire arrivera un vendredi."));
+  remplir($("rapports"),rap.map(carteRapport),nc("Aucun rapport pour l'instant."));
+  // finance
+  const f=ETAT.finance;
+  $("fin-statut").textContent=!charge?"Données non connectées.":!f?"Non renseigné.":({actif:"AI CFO actif",actif_partiel:"AI CFO actif en partie : une source manque",en_attente:"AI CFO en attente : sources ou autorisations à fournir"}[f.statut]||s(f.statut))+(f.maj?" · mis à jour "+dateFr(f.maj):"");
+  remplir($("fin-sources"),(f?f.sources:[]).map(x=>el("article",{class:"carte"},el("h3",{text:s(x.nom)||s(x.id)}),el("div",{class:"meta",text:s(x.fichier)||"Fichier non renseigné"}),el("div",{class:"texte",text:s(x.etat)}))),nc("Aucune source enregistrée."));
+  remplir($("fin-releves"),(f?f.releves:[]).slice().reverse().slice(0,5).map(x=>el("article",{class:"carte"},el("h3",{text:"Relevé du "+dateFr(x.date)}),el("div",{class:"meta",text:s(x.source)}),x.resume?el("div",{class:"texte",text:s(x.resume)}):null,
+    x.indicateurs&&x.indicateurs.length?el("div",{class:"indic"},x.indicateurs.map(i=>el("div",{},el("b",{text:i.valeur==null?"—":s(i.valeur)+(i.unite?" "+s(i.unite):"")}),s(i.libelle)))):null)),nc("Aucun relevé pour l'instant : le premier passage d'AI CFO l'écrira ici."));
+  const an=(f?f.anomalies:[]).slice().sort((a,b)=>(a.statut==="close")-(b.statut==="close")||s(b.date).localeCompare(s(a.date)));
+  remplir($("fin-anomalies"),an.slice(0,40).map(x=>el("article",{class:"carte"},el("div",{class:"badges"},el("span",{class:"statut",style:"color:"+(NIV[x.niveau]||"var(--gris)"),text:({critique:"Critique",eleve:"Élevé",moyen:"Moyen",info:"Information"}[x.niveau]||"Niveau non renseigné")}),el("span",{class:"statut",style:"color:var(--gris)",text:x.statut==="close"?"Close":"Ouverte"})),
+    el("h3",{text:s(x.type)||s(x.id)}),x.detail?el("div",{class:"texte",text:s(x.detail)}):null,el("div",{class:"meta",text:[dateFr(x.date),s(x.reference)].filter(Boolean).join(" · ")}))),nc("Aucune anomalie relevée."));
+  // idées
+  const id=ETAT.idees.slice().reverse();
+  $("idees-compte").textContent=charge?id.length+" idée(s), dont "+compte(id,x=>!x.decision)+" sans décision":"";
+  remplir($("idees"),id.slice(0,50).map(carteIdee),nc("Aucune idée pour l'instant. Déposez la première ci-dessus."));
+  // portefeuille
+  const pf=ETAT.portefeuille;const doms=[...new Set(pf.map(x=>s(x.domaine)).filter(Boolean))].sort();
+  if(fD!=="tous"&&!doms.includes(fD))fD="tous";
+  $("f-domaines").replaceChildren(...[["tous","Tous"],...doms.map(d=>[d,d])].map(([k,t])=>{const b=el("button",{type:"button","aria-pressed":String(k===fD),text:t});b.addEventListener("click",()=>{fD=k;rendreV2()});return b}));
+  const vis=pf.filter(x=>fD==="tous"||s(x.domaine)===fD);
+  $("pf-compte").textContent=charge?pf.length+" dossier(s) · "+compte(pf,x=>x.statut==="a_qualifier")+" à qualifier":"";
+  const ordre=Object.keys(ST_PF);const grp=[...ordre,...new Set(vis.map(x=>s(x.statut)).filter(k=>!ordre.includes(k)))].map(k=>[k,vis.filter(x=>s(x.statut)===k)]).filter(([,l])=>l.length);
+  remplir($("portefeuille"),grp.map(([k,l])=>el("div",{class:"pf-groupe"},el("h3",{text:(ST_PF[k]||k||"Statut non renseigné")+" ("+l.length+")"}),el("div",{class:"carte liste"},l.map(x=>el("div",{class:"l"},s(x.nom),el("span",{class:"puce",text:s(x.domaine)}),el("small",{text:[x.prochaine_etape?"Prochaine étape : "+s(x.prochaine_etape):"",x.echeance?"Échéance : "+dateFr(x.echeance):""].filter(Boolean).join(" · ")})))))),nc("Portefeuille vide."));
+  // paramètres
+  remplir($("par-poles"),ETAT.poles.map(p=>el("div",{class:"l"},el("b",{text:s(p.nom)}),el("small",{text:s(p.fonctionnement)||"Rythme non renseigné"}))),nc("Non renseigné."));
+  remplir($("par-sources"),(f?f.sources:[]).map(x=>el("div",{class:"l"},el("b",{text:s(x.nom)}),el("small",{text:s(x.etat)}))),nc("Non renseigné."));
+}
+function initIdee(){const b=$("b-idee"),ta=$("idee-texte"),msg=$("idee-msg");
+  b.addEventListener("click",async()=>{const t=ta.value.trim();if(!t){msg.textContent="Écrivez d'abord votre idée.";ta.focus();return}
+    b.disabled=true;msg.textContent="Enregistrement…";
+    try{const r=await fetch("/api/idee",{method:"POST",credentials:"same-origin",redirect:"manual",cache:"no-store",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({texte:t})});
+      if(r.type==="opaqueredirect"||r.status===403)throw new Error("Connexion expirée : rechargez la page pour vous reconnecter.");
+      let j={};try{j=await r.json()}catch(e){}
+      if(!r.ok)throw new Error(j.erreur||"Échec de l'enregistrement. Réessayez.");
+      ta.value="";msg.textContent="";toast("Idée "+s(j.idee&&j.idee.id)+" déposée. AI STRATEGIST l'analysera.");await charger()}
+    catch(e){msg.textContent=e&&e.message?e.message:"Échec de l'enregistrement. Réessayez."}
+    finally{b.disabled=false}})}
+initIdee();
 /* ---------- tiroir ---------- */
 const tiroir=$("tiroir"),voile=$("voile");let ouvert=null,retour=null;
 function fermer(){tiroir.classList.remove("on");voile.classList.remove("on");tiroir.setAttribute("aria-hidden","true");ouvert=null;if(retour&&retour.focus)retour.focus()}
@@ -403,10 +460,12 @@ function ouvrirZone(zid){const z=ZONES.find(x=>x.id===zid);const ag=EQUIPE.filte
   ouvrir([el("div",{},el("div",{class:"meta",text:"Espace"}),el("h3",{id:"t-titre",text:z.nom}))],[el("div",{class:"grille"},ag.map(carteAgent))],"zone:"+zid)}
 function ouvrirDirection(){const c=el("div");blocDirection(c);ouvrir([el("div",{},el("div",{class:"meta",text:"Supervision humaine"}),el("h3",{id:"t-titre",text:"Bureau de la direction"}))],[c],"direction")}
 /* ---------- vues ---------- */
-function route(){const p=location.hash==="#pilotage"?"pilotage":"bureau";$("vue-bureau").hidden=p!=="bureau";$("vue-pilotage").hidden=p!=="pilotage";
-  $("v-bureau").toggleAttribute("aria-current",p==="bureau");$("v-pilotage").toggleAttribute("aria-current",p==="pilotage");
-  if(p==="bureau"){$("v-bureau").setAttribute("aria-current","page");requestAnimationFrame(()=>{cadrer();recentrer()})}else $("v-pilotage").setAttribute("aria-current","page");relancer()}
-addEventListener("hashchange",route);route();
+const VUES=["ensemble","finance","technologie","idees","bureau","reporting","historique","alertes","parametres"];
+function route(){let p=location.hash.slice(1);if(p==="pilotage")p="ensemble";if(!VUES.includes(p))p="ensemble";
+  for(const v of VUES){$("vue-"+v).hidden=v!==p;const l=$("v-"+v);if(v===p)l.setAttribute("aria-current","page");else l.removeAttribute("aria-current")}
+  const l=$("v-"+p),nv=l&&l.parentElement;if(nv)nv.scrollLeft=Math.max(0,l.offsetLeft-(nv.clientWidth-l.clientWidth)/2);
+  if(p==="bureau")requestAnimationFrame(()=>{cadrer();recentrer()});relancer()}
+addEventListener("hashchange",()=>{route();scrollTo(0,0)});route();
 rendre();
 {const p=$("cartes-agents").previousElementSibling;const t=p&&p.querySelector("p");if(t)t.textContent="Yano (l'AI CTO) et les 9 sous-agents du registre."}
 /* ---------- lecture de la mémoire du bureau ---------- */
@@ -419,7 +478,7 @@ async function charger(){
     if(!r.ok){let j={};try{j=await r.json()}catch(e){}throw new Error(j.erreur||"Lecture de la mémoire impossible.")}
     const j=await r.json();const t=v=>Array.isArray(v)?v:[];
     const agents={};for(const a of t(j.agents))if(a&&a.id)agents[a.id]=a;
-    ETAT={agents,missions:t(j.missions).slice().sort((a,b)=>(b.tri||0)-(a.tri||0)),demandes:t(j.demandes).slice().sort((a,b)=>(a.ordre||99)-(b.ordre||99)),alertes:t(j.alertes),journal:t(j.journal),decisions:t(j.decisions),meta:j.meta||null};
+    ETAT={agents,missions:t(j.missions).slice().sort((a,b)=>(b.tri||0)-(a.tri||0)),demandes:t(j.demandes).slice().sort((a,b)=>(a.ordre||99)-(b.ordre||99)),alertes:t(j.alertes),journal:t(j.journal),decisions:t(j.decisions),meta:j.meta||null,poles:t(j.poles),idees:t(j.idees),portefeuille:t(j.portefeuille),finance:j.finance&&typeof j.finance==="object"?j.finance:null,rapports:t(j.rapports)};
     charge=true;enErreur=false;lecture=new Date();heureLecture=heure(lecture);etatSource="Mémoire du bureau (GitHub) · lue à "+heureLecture;
   }catch(e){enErreur=true;etatSource=(e&&e.message?e.message:"Lecture de la mémoire impossible.")+(lecture?" Dernière lecture réussie à "+heure(lecture)+".":"")}
   finally{bAct.disabled=false;rendre()}

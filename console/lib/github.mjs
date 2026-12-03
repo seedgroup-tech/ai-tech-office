@@ -1,10 +1,10 @@
 // Accès au dépôt mémoire par l'API GitHub (contents).
 // Le jeton (env.GITHUB_TOKEN) reste côté serveur : il n'est jamais renvoyé au navigateur.
-// Écriture limitée à deux fichiers : etat/decisions.json et etat/journal.json.
+// Écriture limitée à trois fichiers : etat/decisions.json, etat/journal.json et etat/idees.json (M-020).
 
 export const DEPOT = "seedgroup-tech/ai-tech-office-memoire";
 export const BRANCHE = "main";
-export const ECRITURE_PERMISE = Object.freeze(["etat/decisions.json", "etat/journal.json"]);
+export const ECRITURE_PERMISE = Object.freeze(["etat/decisions.json", "etat/journal.json", "etat/idees.json"]);
 const LECTURE_PERMISE = /^etat\/[a-z]+\.json$/;
 
 export class ErreurConflit extends Error {}
