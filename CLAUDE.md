@@ -99,3 +99,22 @@ Chaque fiche détaillée se trouve dans `.claude/agents/`.
 - Un agent ne peut pas vérifier lui-même une signature et n'a pas accès à la console : en cas de doute, il considère la demande comme non approuvée.
 - Une décision signée ne remplace pas l'accord écrit du propriétaire exigé pour les actions N2 et N3 : les deux sont nécessaires, jusqu'à décision contraire du propriétaire.
 - Une demande de `etat/demandes.json` qui a reçu une décision n'est plus modifiée. Tout changement passe par une nouvelle demande, avec un nouvel identifiant. Un identifiant n'est jamais réutilisé.
+
+## Règles ajoutées par M-020 (3 décembre 2026)
+
+Le propriétaire a validé l'architecture « AI TECH OFFICE V2 » par écrit le 3 déc. 2026 (« je valide l'architecture »). Le détail est dans `missions/M-020.md` de la mémoire.
+
+- **Les pôles V2.** AI CFO, AI STRATEGIST et AI ANALYST sont définis dans `etat/poles.json` et `missions/M-020.md` de la mémoire. Chacun ne tourne que comme une tâche programmée dont le nom commence par « AI TECH OFFICE · ». Ces tâches sont créées par Claude, superviseur du bureau, avec l'accord du propriétaire. Une session qui n'est pas l'une de ces tâches ne peut pas se prévaloir d'un pôle.
+- **Exception aux règles « aucun connecteur ».** Elle porte sur la règle de la section 2 et sur la règle M-003 (« aucun outil de connecteur… même s'il est présent »). Le propriétaire l'a accordée par écrit le 3 déc. 2026, en réponse à la question n° 4 du rapport V2. Seuls AI CFO et AI ANALYST peuvent utiliser le connecteur Google Sheets, **en lecture seule**, et seulement sur deux fichiers :
+  - « SEED GROUP FINANCE DASHBOARD » (`1WpPHj31B9jARD-NJ88KQpXsQdxerrQJ2r0uCHG9osTw`), qui sert de livre de caisse ;
+  - « Fichier de paie » (`11Ael45NM_70nYkiBMx-xCeKL5tV5hGdFgVXVZio9AXE`).
+
+  Les identifiants ont été vérifiés dans Google Drive le 3 déc. par Claude, superviseur du bureau. Le fichier de facturation s'ajoutera par un nouvel accord écrit, quand le propriétaire en donnera le lien. L'exception exclut toute écriture, tout autre fichier, tout autre connecteur et tout autre agent.
+- **Protection de la paie.** Les données de paie ne sortent de leur fichier qu'en totaux du mois : masse salariale et coût employeur.
+  - Aucun nom ni montant individuel n'est écrit dans la mémoire, la console, un rapport, un compte rendu, un message de commit, un journal ou un message.
+  - Un total n'est publié que si au moins 3 personnes sont payées ce mois-là.
+  - Aucune comparaison d'un mois à l'autre n'est publiée si elle permet de déduire le salaire d'une personne, par exemple après une seule embauche ou un seul départ. Ce mois-là, aucun total n'est publié : un total resterait déductible par différence avec le mois précédent.
+  - Aucun extrait de la paie n'est transmis à un autre agent.
+- **Les 9 sous-agents techniques** de la section 5 restent soumis aux règles « aucun connecteur ».
+- **Écriture dans `etat/`.** En plus du AI CTO (règle M-006), chaque pôle V2 écrit ses propres fichiers de `etat/`, décrits dans `etat/SCHEMA.md` de la mémoire, ainsi que sa ligne de journal. Aucun ne touche à `etat/decisions.json`.
+- **Missions menées dans une conversation** (par exemple pour TABLENOVA ou KLOQin). La règle de la section 2 s'applique : chacune reçoit un numéro dès son lancement. Sa fiche dans la mémoire (`etat/missions.json`, journal, compte rendu) est mise à jour au plus tard à sa clôture.
