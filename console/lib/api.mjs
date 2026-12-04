@@ -1,6 +1,7 @@
 // Logique des deux points d'entrée de la console :
 //   GET  /api/etat      -> lireEtat
 //   POST /api/decision  -> enregistrerDecision
+//   POST /api/idee      -> enregistrerIdee (M-020)
 // Les fichiers functions/ ne font qu'appeler ces fonctions.
 
 import { clientGitHub, ErreurConflit } from "./github.mjs";
@@ -8,6 +9,10 @@ import { signer, cleValide } from "./signature.mjs";
 import { evaluerDecisions, calculerStatuts, statutDemande, ORIGINE_CONSOLE } from "./statuts.mjs";
 
 const FICHIERS = ["agents", "missions", "demandes", "alertes", "journal", "decisions", "meta"];
+// Fichiers de la V2 (M-020) : facultatifs. Absents ou illisibles, ils valent [] (ou null pour finance)
+// sans faire échouer la lecture des autres.
+const FICHIERS_V2 = ["poles", "idees", "portefeuille", "finance", "rapports"];
+const LIMITE_IDEE = 2000;
 const LIMITE_JOURNAL = 200;
 const LIMITE_COMMENTAIRE = 1000;
 const LIMITE_CORPS = 4096;
@@ -38,6 +43,8 @@ export async function lireEtat(env, options = {}) {
     const gh = clientGitHub(cfg.jeton, options.fetchFn);
     const lus = await Promise.all(FICHIERS.map((f) => gh.lire(`etat/${f}.json`)));
     const brut = Object.fromEntries(FICHIERS.map((f, i) => [f, lus[i].valeur]));
+    const v2 = await Promise.all(FICHIERS_V2.map((f) => gh.lire(`etat/${f}.json`).then((r) => r.valeur, () => null)));
+    const V2 = Object.fromEntries(FICHIERS_V2.map((f, i) => [f, v2[i]]));
     const decisions = await evaluerDecisions(brut.decisions, cfg.cle);
     const journal = tableau(brut.journal).slice().sort((a, b) => numeroJournal(b) - numeroJournal(a)).slice(0, LIMITE_JOURNAL);
     return reponseJson({
@@ -49,10 +56,35 @@ export async function lireEtat(env, options = {}) {
       journal,
       decisions,
       meta: brut.meta && typeof brut.meta === "object" ? brut.meta : null,
+      poles: tableau(V2.poles),
+      idees: tableau(V2.idees),
+      portefeuille: tableau(V2.portefeuille),
+      finance: financePublique(V2.finance),
+      rapports: tableau(V2.rapports),
     });
   } catch {
     return reponseJson({ erreur: "Lecture de la mémoire impossible." }, 502);
   }
+}
+
+// Ne laisse passer de finance.json que des champs connus. Aucune donnée nominative de paie :
+// le fichier n'en contient pas (règle de SCHEMA.md), et un champ inattendu est ignoré.
+export function financePublique(f) {
+  if (!f || typeof f !== "object" || Array.isArray(f)) return null;
+  const texte = (v) => (typeof v === "string" ? v : null);
+  const sources = tableau(f.sources).filter((x) => x && typeof x === "object").map((x) => ({
+    id: texte(x.id), nom: texte(x.nom), fichier: texte(x.fichier), etat: texte(x.etat),
+  }));
+  const releves = tableau(f.releves).filter((x) => x && typeof x === "object").slice(-30).map((x) => ({
+    date: texte(x.date), source: texte(x.source), resume: texte(x.resume),
+    indicateurs: tableau(x.indicateurs).filter((i) => i && typeof i === "object").slice(0, 20).map((i) => ({
+      libelle: texte(i.libelle), valeur: typeof i.valeur === "number" || typeof i.valeur === "string" ? i.valeur : null, unite: texte(i.unite),
+    })),
+  }));
+  const anomalies = tableau(f.anomalies).filter((x) => x && typeof x === "object").slice(-100).map((x) => ({
+    id: texte(x.id), date: texte(x.date), type: texte(x.type), niveau: texte(x.niveau), statut: texte(x.statut), detail: texte(x.detail), reference: texte(x.reference),
+  }));
+  return { statut: texte(f.statut), maj: texte(f.maj), sources, releves, anomalies };
 }
 
 function nettoyer(texte, max) {
@@ -161,6 +193,66 @@ export async function enregistrerDecision({ request, env, email, fetchFn, mainte
     });
   } catch (e) {
     if (e instanceof ErreurMetier) return reponseJson({ erreur: e.message }, e.statut);
+    if (e instanceof ErreurConflit) return reponseJson({ erreur: "La mémoire a été modifiée en même temps. Réessayez." }, 409);
+    return reponseJson({ erreur: "Enregistrement impossible." }, 502);
+  }
+}
+
+// --- POST /api/idee (M-020) : le propriétaire dépose une idée pour AI STRATEGIST ---
+
+export function validerIdee(corps) {
+  if (!corps || typeof corps !== "object" || Array.isArray(corps)) return { erreur: "Requête invalide." };
+  if (typeof corps.texte !== "string") return { erreur: "Texte manquant." };
+  const t = nettoyer(corps.texte, LIMITE_IDEE);
+  if (!t) return { erreur: "Texte manquant." };
+  return { texte: t };
+}
+
+const numeroIdee = (i) => {
+  const m = /^I-(\d+)$/.exec(String(i?.id || ""));
+  return m ? Number(m[1]) : 0;
+};
+
+export async function enregistrerIdee({ request, env, email, fetchFn, maintenant }) {
+  const cfg = configServeur(env);
+  if (!cfg) return reponseJson({ erreur: "Configuration incomplète de la console." }, 500);
+  if (!email) return reponseJson({ erreur: "Accès refusé." }, 403);
+  const origine = request.headers.get("Origin");
+  if (origine && origine !== new URL(request.url).origin) return reponseJson({ erreur: "Origine refusée." }, 403);
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin") return reponseJson({ erreur: "Origine refusée." }, 403);
+  if (!String(request.headers.get("Content-Type") || "").toLowerCase().startsWith("application/json")) {
+    return reponseJson({ erreur: "Format attendu : JSON." }, 415);
+  }
+  const annonce = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(annonce) && annonce > LIMITE_CORPS * 2) return reponseJson({ erreur: "Requête trop longue." }, 413);
+  const octets = await request.arrayBuffer();
+  if (octets.byteLength > LIMITE_CORPS * 2) return reponseJson({ erreur: "Requête trop longue." }, 413);
+  let corps;
+  try { corps = JSON.parse(new TextDecoder().decode(octets)); } catch { return reponseJson({ erreur: "Requête invalide." }, 400); }
+  const v = validerIdee(corps);
+  if (v.erreur) return reponseJson({ erreur: v.erreur }, 400);
+
+  const gh = clientGitHub(cfg.jeton, fetchFn);
+  const date = (maintenant ? new Date(maintenant) : new Date()).toISOString();
+  let entree = null;
+  try {
+    await modifierAvecReessai(gh, "etat/idees.json", async (liste) => {
+      const suivant = liste.reduce((m, i) => Math.max(m, numeroIdee(i)), 0) + 1;
+      entree = {
+        id: `I-${String(suivant).padStart(3, "0")}`, date, texte: v.texte, canal: "console",
+        domaine: null, liens: [], analyse: null, recommandation: null, decision: null,
+      };
+      return [...liste, entree];
+    }, `Idée déposée par le propriétaire (console)`);
+    try {
+      await modifierAvecReessai(gh, "etat/journal.json", async (liste) => {
+        const suivant = liste.reduce((m, j) => Math.max(m, numeroJournal(j)), 0) + 1;
+        return [...liste, { id: `J-${String(suivant).padStart(3, "0")}`, date, texte: `Idée ${entree.id} déposée par le propriétaire depuis la console.`, agent: "strategist", mission: "M-020" }];
+      }, `Journal : idée ${entree.id}`);
+    } catch { /* l'idée est enregistrée ; le journal sera rattrapé par AI STRATEGIST */ }
+    return reponseJson({ ok: true, idee: { id: entree.id, date: entree.date } });
+  } catch (e) {
     if (e instanceof ErreurConflit) return reponseJson({ erreur: "La mémoire a été modifiée en même temps. Réessayez." }, 409);
     return reponseJson({ erreur: "Enregistrement impossible." }, 502);
   }

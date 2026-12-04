@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { lireEtat, enregistrerDecision } from "../lib/api.mjs";
+import { lireEtat, enregistrerDecision, enregistrerIdee, financePublique } from "../lib/api.mjs";
 import { clientGitHub } from "../lib/github.mjs";
 import { verifierSignature } from "../lib/signature.mjs";
 import { viderCacheCertificats } from "../lib/acces.mjs";
@@ -132,7 +132,7 @@ test("POST /api/decision : entrées invalides refusées", async () => {
   assert.equal(gh.appels.filter((a) => a.methode === "PUT").length, 0);
 });
 
-test("le client GitHub refuse d'écrire ailleurs que decisions.json et journal.json", async () => {
+test("le client GitHub refuse d'écrire ailleurs que decisions.json, journal.json et idees.json", async () => {
   const gh = fauxGitHub(etatEssai());
   const c = clientGitHub("x", gh.fetchFn);
   for (const chemin of ["etat/agents.json", "etat/demandes.json", "CLAUDE.md", "etat/../CLAUDE.md"]) {
@@ -216,4 +216,97 @@ test("POST /api/decision : une décision signée plus récente l'emporte même s
   f.valeur.push({ id: "H-X", demande_id: "M-001-fiches", choix: "approuvee", decide_le: "2026-11-20", signature: null, origine: "historique, enregistrée par Claude" });
   const etat = await (await lireEtat(ENV, { fetchFn: gh.fetchFn })).json();
   assert.equal(etat.demandes.find((x) => x.id === "M-001-fiches").statut, "refusee");
+});
+
+// --- V2 (M-020) ---
+const requeteIdee = (corps, entetes = {}) => new Request("https://console.example.com/api/idee", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Origin: "https://console.example.com", ...entetes },
+  body: typeof corps === "string" ? corps : JSON.stringify(corps),
+});
+
+test("GET /api/etat : fichiers V2 absents -> listes vides, finance null, lecture réussie", async () => {
+  const gh = fauxGitHub(etatEssai());
+  const rep = await lireEtat(ENV, { fetchFn: gh.fetchFn });
+  assert.equal(rep.status, 200);
+  const j = await rep.json();
+  assert.deepEqual(j.poles, []); assert.deepEqual(j.idees, []); assert.deepEqual(j.portefeuille, []); assert.deepEqual(j.rapports, []);
+  assert.equal(j.finance, null);
+});
+
+test("GET /api/etat : fichiers V2 lus ; finance filtrée (champ inconnu ignoré)", async () => {
+  const gh = fauxGitHub({ ...etatEssai(),
+    "etat/poles.json": [{ id: "cfo", statut: "actif" }],
+    "etat/idees.json": [{ id: "I-001", texte: "x" }],
+    "etat/finance.json": { statut: "actif_partiel", sources: [{ id: "paie", nom: "Paie", etat: "ok", detail_salaires: [1, 2] }], releves: [], anomalies: [], paie_nominative: [{ nom: "X", net: 1 }] },
+  });
+  const j = await (await lireEtat(ENV, { fetchFn: gh.fetchFn })).json();
+  assert.equal(j.poles[0].id, "cfo");
+  assert.equal(j.idees[0].id, "I-001");
+  assert.equal(j.finance.statut, "actif_partiel");
+  assert.equal(j.finance.paie_nominative, undefined);
+  assert.equal(j.finance.sources[0].detail_salaires, undefined);
+});
+
+test("financePublique : entrée invalide -> null", () => {
+  assert.equal(financePublique([1]), null);
+  assert.equal(financePublique("x"), null);
+});
+
+test("POST /api/idee : ajoute I-001 puis I-002, avec une entrée de journal", async () => {
+  const gh = fauxGitHub({ ...etatEssai(), "etat/idees.json": [] });
+  const r1 = await enregistrerIdee({ request: requeteIdee({ texte: "  Une appli pour les tontines \u0007 " }), env: ENV, email: EMAIL, fetchFn: gh.fetchFn, maintenant: Date.parse("2026-12-03T10:00:00Z") });
+  assert.equal(r1.status, 200);
+  const r2 = await enregistrerIdee({ request: requeteIdee({ texte: "Deuxième idée" }), env: ENV, email: EMAIL, fetchFn: gh.fetchFn });
+  assert.equal(r2.status, 200);
+  const idees = gh.depot.get("etat/idees.json").valeur;
+  assert.deepEqual(idees.map((i) => i.id), ["I-001", "I-002"]);
+  assert.equal(idees[0].texte, "Une appli pour les tontines");
+  assert.equal(idees[0].canal, "console");
+  assert.equal(idees[0].decision, null);
+  const j = gh.depot.get("etat/journal.json").valeur.at(-1);
+  assert.equal(j.agent, "strategist"); assert.equal(j.mission, "M-020");
+});
+
+test("POST /api/idee : fichier absent -> créé avec I-001", async () => {
+  const gh = fauxGitHub(etatEssai());
+  const r = await enregistrerIdee({ request: requeteIdee({ texte: "Idée" }), env: ENV, email: EMAIL, fetchFn: gh.fetchFn });
+  assert.equal(r.status, 200);
+  assert.equal(gh.depot.get("etat/idees.json").valeur[0].id, "I-001");
+});
+
+test("POST /api/idee : entrées invalides refusées, rien n'est écrit", async () => {
+  const gh = fauxGitHub({ ...etatEssai(), "etat/idees.json": [] });
+  const cas = [
+    [requeteIdee({ texte: "   " }), 400],
+    [requeteIdee({}), 400],
+    [requeteIdee("pas du json"), 400],
+    [requeteIdee({ texte: 5 }), 400],
+    [requeteIdee({ texte: "x" }, { Origin: "https://ailleurs.example.com" }), 403],
+    [requeteIdee({ texte: "x" }, { "Sec-Fetch-Site": "cross-site" }), 403],
+    [requeteIdee({ texte: "x".repeat(9000) }), 413],
+  ];
+  for (const [req, code] of cas) {
+    const r = await enregistrerIdee({ request: req, env: ENV, email: EMAIL, fetchFn: gh.fetchFn });
+    assert.equal(r.status, code);
+  }
+  const sansEmail = await enregistrerIdee({ request: requeteIdee({ texte: "x" }), env: ENV, email: null, fetchFn: gh.fetchFn });
+  assert.equal(sansEmail.status, 403);
+  assert.deepEqual(gh.depot.get("etat/idees.json").valeur, []);
+});
+
+test("POST /api/idee : texte trop long tronqué à 2000 caractères", async () => {
+  const gh = fauxGitHub({ ...etatEssai(), "etat/idees.json": [] });
+  const r = await enregistrerIdee({ request: requeteIdee({ texte: "a".repeat(2500) }), env: ENV, email: EMAIL, fetchFn: gh.fetchFn });
+  assert.equal(r.status, 200);
+  assert.equal(gh.depot.get("etat/idees.json").valeur[0].texte.length, 2000);
+});
+
+test("POST /api/idee : conflit -> relit et réessaie sans écraser l'idée concurrente", async () => {
+  const gh = fauxGitHub({ ...etatEssai(), "etat/idees.json": [] }, { conflits: 1, surConflit: (chemin, f) => { if (chemin === "etat/idees.json") f.valeur = [{ id: "I-001", texte: "concurrente" }]; } });
+  const r = await enregistrerIdee({ request: requeteIdee({ texte: "la mienne" }), env: ENV, email: EMAIL, fetchFn: gh.fetchFn });
+  assert.equal(r.status, 200);
+  const idees = gh.depot.get("etat/idees.json").valeur;
+  assert.deepEqual(idees.map((i) => i.id), ["I-001", "I-002"]);
+  assert.equal(idees[0].texte, "concurrente");
 });

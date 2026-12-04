@@ -107,3 +107,16 @@ footer{margin:40px 0 36px;color:var(--gris);font-size:13px}
 #b-actualiser{font-size:14px;padding:8px 14px}
 .badges{display:flex;gap:6px;flex-wrap:wrap}
 .statut.faux{color:var(--bloque);font-weight:700}
+/* V2 (M-020) : 9 espaces */
+.vues{scrollbar-width:none}.vues::-webkit-scrollbar{display:none}
+.sous{font-size:16px;margin:18px 0 8px}
+.pole h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pole .fonct{font-size:14px;margin-top:6px}
+.pole .bloc{font-size:13.5px;margin-top:8px;color:var(--attente);border-left:3px solid var(--attente);padding-left:8px}
+.idee .reco{font-weight:700}
+.pf-groupe{margin-top:14px}
+.pf-groupe h3{font-size:15px;color:var(--gris);margin-bottom:6px}
+.puce{display:inline-block;font-size:12px;color:var(--gris);border:1px solid var(--ligne);border-radius:999px;padding:1px 8px;margin-left:6px}
+.indic{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:8px}
+.indic div{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--gris)}
+.indic b{display:block;font:700 18px/1.2 "Inter Tight",Arial;color:var(--fort)}
