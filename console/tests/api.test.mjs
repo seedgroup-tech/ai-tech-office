@@ -159,27 +159,20 @@ function contexte(entetes, env = ENV) {
   return { ctx, aAppeleSuivant: () => suivant };
 }
 
-test("middleware : sans jeton -> 403, la page n'est pas servie", async () => {
+test("middleware : accès libre (11 déc. 2026) -> page servie sans jeton, attribuée au propriétaire", async () => {
   const { ctx, aAppeleSuivant } = contexte({});
   const rep = await middleware(ctx);
-  assert.equal(rep.status, 403);
-  assert.equal(aAppeleSuivant(), false);
+  assert.equal(rep.status, 200);
+  assert.equal(aAppeleSuivant(), true);
+  assert.equal(ctx.data.email, EMAIL);
   assert.equal(rep.headers.get("X-Frame-Options"), "DENY");
   assert.equal(rep.headers.get("Cache-Control"), "no-store");
 });
 
-test("middleware : jeton d'un autre e-mail -> 403", async () => {
-  const jeton = await fabriquerJeton(paire, { ...chargeValide(), email: "intrus@example.com" });
-  const { ctx, aAppeleSuivant } = contexte({ "Cf-Access-Jwt-Assertion": jeton });
-  assert.equal((await middleware(ctx)).status, 403);
-  assert.equal(aAppeleSuivant(), false);
-});
-
-test("middleware : configuration absente -> 403 même avec un jeton valide", async () => {
-  const jeton = await fabriquerJeton(paire, chargeValide());
-  const { ctx, aAppeleSuivant } = contexte({ "Cf-Access-Jwt-Assertion": jeton }, { ...ENV, OWNER_EMAIL: "" });
-  assert.equal((await middleware(ctx)).status, 403);
-  assert.equal(aAppeleSuivant(), false);
+test("middleware : OWNER_EMAIL absent -> attribution « proprietaire »", async () => {
+  const { ctx } = contexte({}, { ...ENV, OWNER_EMAIL: "" });
+  assert.equal((await middleware(ctx)).status, 200);
+  assert.equal(ctx.data.email, "proprietaire");
 });
 
 test("middleware : jeton valide -> page servie avec les en-têtes de sécurité", async () => {
